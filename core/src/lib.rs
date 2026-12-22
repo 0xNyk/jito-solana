@@ -68,7 +68,16 @@ const UNKNOWN_IP: IpAddr = IpAddr::V4(Ipv4Addr::new(0, 0, 0, 0));
 
 // NOTE: last profiled at around 180ns
 pub fn proto_packet_to_packet(p: jito_protos::proto::packet::Packet) -> BytesPacket {
-    if p.data.len() > solana_message::v1::MAX_TRANSACTION_SIZE
+    // SIMD-0759 v2 transaction wire prefix (0x82 / 130) and Feb 2027 12 KiB cap.
+    // Replace with solana_message::v2 constants once Agave v5.0 lands in jito-solana.
+    const V2_PREFIX: u8 = 130;
+    const V2_MAX_TRANSACTION_SIZE: usize = 12_288;
+    let max_packet_len = if p.data.first() == Some(&V2_PREFIX) {
+        V2_MAX_TRANSACTION_SIZE
+    } else {
+        solana_message::v1::MAX_TRANSACTION_SIZE
+    };
+    if p.data.len() > max_packet_len
         || p.meta
             .as_ref()
             .is_some_and(|meta| usize::try_from(meta.size).map_or(true, |size| size > p.data.len()))

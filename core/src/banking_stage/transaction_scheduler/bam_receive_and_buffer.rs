@@ -666,12 +666,15 @@ impl BamReceiveAndBuffer {
             packet_data
                 .par_iter_mut()
                 .map(|data| {
+                    // SIMD-0759 v2 transaction wire prefix (0x82 / 130) and Feb 2027 12 KiB cap.
+                    // Replace with solana_message::v2 constants once Agave v5.0 lands in jito-solana.
+                    const V2_PREFIX: u8 = 130;
+                    const V2_MAX_TRANSACTION_SIZE: usize = 12_288;
                     let data = core::mem::take(data);
-                    let is_v1 = data.first() == Some(&V1_PREFIX);
-                    let packet_data_size_limit = if is_v1 {
-                        MAX_TRANSACTION_SIZE
-                    } else {
-                        PACKET_DATA_SIZE
+                    let packet_data_size_limit = match data.first().copied() {
+                        Some(V1_PREFIX) => MAX_TRANSACTION_SIZE,
+                        Some(V2_PREFIX) => V2_MAX_TRANSACTION_SIZE,
+                        _ => PACKET_DATA_SIZE,
                     };
                     if data.len() > packet_data_size_limit {
                         return Err(PacketVerificationError::Oversized);
